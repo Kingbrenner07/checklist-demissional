@@ -61,6 +61,7 @@ function renderBatchRows(){
     <label>Premiação (R$)<input class="batch-prize" inputmode="decimal" placeholder="0,00"></label>
   </div>`).join('');
   host.querySelectorAll('.batchrow').forEach(row=>{
+    row.querySelector('.batch-check').addEventListener('change',filterBatchRows);
     row.querySelector('.batch-va').addEventListener('change',e=>{const on=e.target.value==='sim';row.querySelector('.batch-stay').disabled=!on;row.querySelector('.batch-days').disabled=!on;});
   });
   filterBatchRows();
