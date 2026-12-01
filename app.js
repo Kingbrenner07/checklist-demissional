@@ -9,7 +9,7 @@ async function readExcel(file){const wb=XLSX.read(await file.arrayBuffer(),{type
 function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function renderOptions(term=''){const q=normalize(term),found=employees.map((e,i)=>({e,i})).filter(({e})=>!q||normalize(e.nome).includes(q)||normalize(e.matricula).includes(q));$('employee').innerHTML='<option value="">Selecione um colaborador...</option>'+found.map(({e,i})=>`<option value="${i}">${escapeHtml(e.nome)} — ${escapeHtml(e.matricula)}</option>`).join('');$('searchCount').textContent=q?`${found.length} colaborador(es) encontrado(s).`:`${employees.length} colaborador(es) disponíveis.`;}
 function clearEmployee(){['nome','matricula','cargo','centro','admissao'].forEach(id=>$(id).value='');}
-$('excel').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;showStatus('Lendo e validando a planilha...');try{employees=await readExcel(f);renderOptions('');$('employee').disabled=false;$('employeeSearch').disabled=false;$('generate').disabled=false;showStatus(`${employees.length} colaborador(es) carregado(s) com sucesso.`,'ok');}catch(err){employees=[];$('employee').disabled=true;$('employeeSearch').disabled=true;$('generate').disabled=true;showStatus(err.message,'err');}});
+$('excel').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;showStatus('Lendo e validando a planilha...');try{employees=await readExcel(f);renderOptions('');renderBatchRows();$('employee').disabled=false;$('employeeSearch').disabled=false;$('generate').disabled=false;showStatus(`${employees.length} colaborador(es) carregado(s) com sucesso.`,'ok');}catch(err){employees=[];$('employee').disabled=true;$('employeeSearch').disabled=true;$('generate').disabled=true;showStatus(err.message,'err');}});
 $('employeeSearch').addEventListener('input',e=>{renderOptions(e.target.value);$('employee').value='';clearEmployee();});
 $('employee').addEventListener('change',()=>{const e=employees[Number($('employee').value)];if(!e){clearEmployee();return;} $('nome').value=e.nome;$('matricula').value=e.matricula;$('cargo').value=e.cargo;$('centro').value=e.centro_custo;$('admissao').value=e.admissao;});
 function updateCalc(){const d=Number($('dias').value||0);$('modalCalc').textContent=d>0?`${fmtMoney(daily())} × ${d} dia(s) = ${fmtMoney(daily()*d)}`:'Informe os dias para visualizar o cálculo.';}
@@ -22,9 +22,80 @@ function setParagraphText(p,v){const ts=Array.from(p.getElementsByTagNameNS(W,'t
 function setRunText(p,i,v){const ts=Array.from(p.getElementsByTagNameNS(W,'t'));if(i>=ts.length)throw Error('Campo do modelo Word não localizado ('+i+').');ts[i].textContent=v;}
 const brl=n=>Number(n).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
 function parsePrize(raw){let s=String(raw||'').trim().replace(/R\$/gi,'').replace(/\s/g,'');if(!s)return 0;if(s.includes(','))s=s.replace(/\./g,'').replace(',','.');const n=Number(s);if(!Number.isFinite(n)||n<0)throw Error('Informe uma premiação válida.');return n;}
-async function generateDocx(){const idx=$('employee').value;if(idx===''){alert('Selecione um colaborador.');return;}const emp=employees[Number(idx)],leave=$('desligamento').value;if(!leave){alert('Informe a data de desligamento.');$('desligamento').focus();return;}if(discount&&(!dias||dias<1))throw Error('Configure o desconto de alimentação.');const prize=parsePrize($('premiacao').value);
-  // O arquivo modelo_checklist.docx fica na raiz do repositório, junto de index.html e app.js.
-  // Caminho relativo preserva o funcionamento também em URLs de projeto do GitHub Pages.
-  const response=await fetch('./modelo_checklist.docx');if(!response.ok)throw Error(`Não foi possível carregar o modelo Word (HTTP ${response.status}). Verifique se modelo_checklist.docx está na raiz do site.`);
-  const zip=await JSZip.loadAsync(await response.arrayBuffer()),xml=await zip.file('word/document.xml').async('string'),parsed=new DOMParser().parseFromString(xml,'application/xml');if(parsed.getElementsByTagName('parsererror').length)throw Error('Modelo Word inválido.');const tables=Array.from(parsed.getElementsByTagNameNS(W,'tbl'));if(tables.length<2)throw Error('Estrutura do modelo Word não reconhecida.');const rows=Array.from(tables[0].getElementsByTagNameNS(W,'tr')),vals=[`NOME: ${emp.nome}`,`MATRÍCULA: ${emp.matricula}`,`CARGO: ${emp.cargo}`,`CENTRO CUSTO: ${emp.centro_custo}`,`DATA DE ADMISSÃO: ${emp.admissao}`,`DATA DE DESLIGAMENTO: ${new Date(leave+'T12:00:00').toLocaleDateString('pt-BR')}`];vals.forEach((v,i)=>{const p=rows[i+1]?.getElementsByTagNameNS(W,'p')[0];if(!p)throw Error('Cabeçalho do checklist não localizado.');setParagraphText(p,v);});const paras=Array.from(tables[1].getElementsByTagNameNS(W,'p')),benefit=paras.find(p=>xmlText(p).includes('VALOR: R$ 201,12')&&xmlText(p).includes('NÃO'));if(!benefit)throw Error('Campos de desconto não localizados no modelo.');setRunText(benefit,1,discount?'X':'  ');setRunText(benefit,7,discount?` ${brl(daily()*dias)}`:' ______');setRunText(benefit,16,discount?' ':'X');setRunText(benefit,54,prize?` ${brl(prize)}`:'                      ');const dateP=paras.find(p=>xmlText(p).startsWith('Data:'));if(dateP){const parts=leave.split('-');setRunText(dateP,2,parts[2][0]);setRunText(dateP,3,parts[2][1]);setRunText(dateP,4,'/'+parts[1]);setRunText(dateP,5,'/'+parts[0]);}zip.file('word/document.xml',new XMLSerializer().serializeToString(parsed));const blob=await zip.generateAsync({type:'blob',mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}),safe=emp.nome.replace(/[\\/:*?"<>|]/g,'').trim(),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=`CHECKLIST - ${safe}.docx`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);}
+async function buildDocxBlob(emp,leave,cfg,modelBuffer){
+  const response=modelBuffer?null:await fetch('./modelo_checklist.docx');
+  if(response&&!response.ok)throw Error(\`Não foi possível carregar o modelo Word (HTTP \${response.status}). Verifique se modelo_checklist.docx está na raiz do site.\`);
+  const source=modelBuffer||await response.arrayBuffer();
+  const zip=await JSZip.loadAsync(source),xml=await zip.file('word/document.xml').async('string'),parsed=new DOMParser().parseFromString(xml,'application/xml');
+  if(parsed.getElementsByTagName('parsererror').length)throw Error('Modelo Word inválido.');
+  const tables=Array.from(parsed.getElementsByTagNameNS(W,'tbl'));
+  if(tables.length<2)throw Error('Estrutura do modelo Word não reconhecida.');
+  const rows=Array.from(tables[0].getElementsByTagNameNS(W,'tr'));
+  const vals=[\`NOME: \${emp.nome}\`,\`MATRÍCULA: \${emp.matricula}\`,\`CARGO: \${emp.cargo}\`,\`CENTRO CUSTO: \${emp.centro_custo}\`,\`DATA DE ADMISSÃO: \${emp.admissao}\`,\`DATA DE DESLIGAMENTO: \${new Date(leave+'T12:00:00').toLocaleDateString('pt-BR')}\`];
+  vals.forEach((v,i)=>{const p=rows[i+1]?.getElementsByTagNameNS(W,'p')[0];if(!p)throw Error('Cabeçalho do checklist não localizado.');setParagraphText(p,v);});
+  const paras=Array.from(tables[1].getElementsByTagNameNS(W,'p')),benefit=paras.find(p=>xmlText(p).includes('VALOR: R$ 201,12')&&xmlText(p).includes('NÃO'));
+  if(!benefit)throw Error('Campos de desconto não localizados no modelo.');
+  const hasDiscount=!!cfg.discount,rate=cfg.alojamento==='alojado'?61.72:33.52,days=Number(cfg.dias||0),prize=parsePrize(cfg.premiacao);
+  setRunText(benefit,1,hasDiscount?'X':'  ');setRunText(benefit,7,hasDiscount?\` \${brl(rate*days)}\`:' ______');setRunText(benefit,16,hasDiscount?' ':'X');setRunText(benefit,54,prize?\` \${brl(prize)}\`:'                      ');
+  const dateP=paras.find(p=>xmlText(p).startsWith('Data:'));
+  if(dateP){const parts=leave.split('-');setRunText(dateP,2,parts[2][0]);setRunText(dateP,3,parts[2][1]);setRunText(dateP,4,'/'+parts[1]);setRunText(dateP,5,'/'+parts[0]);}
+  zip.file('word/document.xml',new XMLSerializer().serializeToString(parsed));
+  return zip.generateAsync({type:'blob',mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'});
+}
+function downloadBlob(blob,name){const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);}
+async function generateDocx(){
+  const idx=$('employee').value;if(idx===''){alert('Selecione um colaborador.');return;}
+  const emp=employees[Number(idx)],leave=$('desligamento').value;if(!leave){alert('Informe a data de desligamento.');$('desligamento').focus();return;}
+  if(discount&&(!dias||dias<1))throw Error('Configure o desconto de alimentação.');
+  const blob=await buildDocxBlob(emp,leave,{discount,alojamento,dias,premiacao:$('premiacao').value});
+  const safe=emp.nome.replace(/[\\\\/:*?"<>|]/g,'').trim();downloadBlob(blob,\`CHECKLIST - \${safe}.docx\`);
+}
+function renderBatchRows(){
+  const host=$('batchRows');if(!host)return;
+  host.innerHTML=employees.map((e,i)=>\`<div class="batchrow" data-index="\${i}">
+    <label class="batchname"><input class="batch-check" type="checkbox" checked> <span><strong>\${escapeHtml(e.nome)}</strong><small>Matrícula: \${escapeHtml(e.matricula)}</small></span></label>
+    <label>Desligamento<input class="batch-date" type="date" required></label>
+    <label>Vale-alimentação<select class="batch-va"><option value="nao">Não</option><option value="sim">Sim</option></select></label>
+    <label>Alojamento<select class="batch-stay" disabled><option value="alojado">Alojado — R$ 61,72/dia</option><option value="nao_alojado">Não alojado — R$ 33,52/dia</option></select></label>
+    <label>Dias<input class="batch-days" type="number" min="1" max="366" step="1" placeholder="Dias" disabled></label>
+    <label>Premiação (R$)<input class="batch-prize" inputmode="decimal" placeholder="0,00"></label>
+  </div>\`).join('');
+  host.querySelectorAll('.batchrow').forEach(row=>{
+    row.querySelector('.batch-va').addEventListener('change',e=>{const on=e.target.value==='sim';row.querySelector('.batch-stay').disabled=!on;row.querySelector('.batch-days').disabled=!on;});
+  });
+  $('batchCount').textContent=\`\${employees.length} colaborador(es) na planilha. Desmarque quem não fará parte deste lote.\`;
+}
+$('batchApplyDate').addEventListener('click',()=>{const date=$('batchDefaultDate').value;if(!date){alert('Informe primeiro a data padrão.');return;}document.querySelectorAll('.batchrow .batch-check:checked').forEach(ch=>{ch.closest('.batchrow').querySelector('.batch-date').value=date;});});
+$('batchSelectAll').addEventListener('click',()=>document.querySelectorAll('.batch-check').forEach(c=>c.checked=true));
+$('batchClearAll').addEventListener('click',()=>document.querySelectorAll('.batch-check').forEach(c=>c.checked=false));
+$('batchGenerate').addEventListener('click',async()=>{
+  const btn=$('batchGenerate'),selected=Array.from(document.querySelectorAll('.batchrow')).filter(r=>r.querySelector('.batch-check').checked);
+  if(!selected.length){alert('Selecione pelo menos um colaborador.');return;}
+  const jobs=[];
+  try{
+    for(const row of selected){
+      const i=Number(row.dataset.index),leave=row.querySelector('.batch-date').value,has=row.querySelector('.batch-va').value==='sim',days=Number(row.querySelector('.batch-days').value||0),stay=row.querySelector('.batch-stay').value,prize=row.querySelector('.batch-prize').value;
+      if(!leave)throw Error(\`Informe a data de desligamento de \${employees[i].nome}.\`);
+      if(has&&(!Number.isInteger(days)||days<1||days>366))throw Error(\`Informe entre 1 e 366 dias de vale-alimentação para \${employees[i].nome}.\`);
+      parsePrize(prize);jobs.push({emp:employees[i],leave,cfg:{discount:has,alojamento:stay,dias:days,premiacao:prize}});
+    }
+    btn.disabled=true;btn.textContent='Gerando lote...';
+    const modelResponse=await fetch('./modelo_checklist.docx');if(!modelResponse.ok)throw Error(\`Não foi possível carregar o modelo Word (HTTP \${modelResponse.status}).\`);
+    const modelBuffer=await modelResponse.arrayBuffer(),archive=new JSZip(),used=new Set();
+    for(let n=0;n<jobs.length;n++){
+      const job=jobs[n],blob=await buildDocxBlob(job.emp,job.leave,job.cfg,modelBuffer);
+      let base=job.emp.nome.replace(/[\\\\/:*?"<>|]/g,'').trim()||\`COLABORADOR-\${n+1}\`;
+      let filename=\`CHECKLIST - \${base}.docx\`;
+      if(used.has(filename.toLowerCase()))filename=\`CHECKLIST - \${base} - \${job.emp.matricula||n+1}.docx\`;
+      used.add(filename.toLowerCase());archive.file(filename,blob);
+      btn.textContent=\`Gerando \${n+1} de \${jobs.length}...\`;
+    }
+    const result=await archive.generateAsync({type:'blob',compression:'DEFLATE',compressionOptions:{level:6}});
+    downloadBlob(result,'CHECKLISTS_DEMISSIONAIS_LOTE.zip');
+    showStatus(\`Lote concluído: \${jobs.length} checklist(s) incluído(s) no ZIP.\`,'ok');
+  }catch(err){alert(err.message||'Erro ao gerar o lote.');}
+  finally{btn.disabled=false;btn.textContent='Gerar checklists selecionados (ZIP)';}
+});
+$('modeIndividual').addEventListener('click',()=>{ $('individualPanel').classList.remove('hidden');$('batchPanel').classList.add('hidden');$('modeIndividual').classList.add('active');$('modeBatch').classList.remove('active');});
+$('modeBatch').addEventListener('click',()=>{ $('individualPanel').classList.add('hidden');$('batchPanel').classList.remove('hidden');$('modeBatch').classList.add('active');$('modeIndividual').classList.remove('active');if(employees.length)renderBatchRows();});
 $('generate').addEventListener('click',async()=>{const b=$('generate');b.disabled=true;b.textContent='Gerando documento...';try{await generateDocx();}catch(e){alert(e.message||'Erro ao gerar Word.');}finally{b.disabled=false;b.textContent='Gerar checklist em Word';}});
