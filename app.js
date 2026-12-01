@@ -63,11 +63,26 @@ function renderBatchRows(){
   host.querySelectorAll('.batchrow').forEach(row=>{
     row.querySelector('.batch-va').addEventListener('change',e=>{const on=e.target.value==='sim';row.querySelector('.batch-stay').disabled=!on;row.querySelector('.batch-days').disabled=!on;});
   });
-  $('batchCount').textContent=`${employees.length} colaborador(es) na planilha. Desmarque quem não fará parte deste lote.`;
+  filterBatchRows();
 }
+function filterBatchRows(){
+  const q=normalize($('batchSearch')?.value||''),rows=Array.from(document.querySelectorAll('.batchrow'));
+  let visible=0;
+  rows.forEach(row=>{
+    const text=normalize(row.querySelector('.batchname')?.innerText||'');
+    const match=!q||text.includes(q);
+    row.style.display=match?'':'none';
+    if(match)visible++;
+  });
+  const selected=rows.filter(row=>row.querySelector('.batch-check')?.checked).length;
+  $('batchCount').textContent=q
+    ? `Exibindo ${visible} de ${employees.length} colaborador(es). ${selected} selecionado(s) no lote.`
+    : `${employees.length} colaborador(es) na planilha. ${selected} selecionado(s). Desmarque quem não fará parte deste lote.`;
+}
+$('batchSearch').addEventListener('input',filterBatchRows);
 $('batchApplyDate').addEventListener('click',()=>{const date=$('batchDefaultDate').value;if(!date){alert('Informe primeiro a data padrão.');return;}document.querySelectorAll('.batchrow .batch-check:checked').forEach(ch=>{ch.closest('.batchrow').querySelector('.batch-date').value=date;});});
-$('batchSelectAll').addEventListener('click',()=>document.querySelectorAll('.batch-check').forEach(c=>c.checked=true));
-$('batchClearAll').addEventListener('click',()=>document.querySelectorAll('.batch-check').forEach(c=>c.checked=false));
+$('batchSelectAll').addEventListener('click',()=>{document.querySelectorAll('.batch-check').forEach(c=>c.checked=true);filterBatchRows();});
+$('batchClearAll').addEventListener('click',()=>{document.querySelectorAll('.batch-check').forEach(c=>c.checked=false);filterBatchRows();});
 $('batchGenerate').addEventListener('click',async()=>{
   const btn=$('batchGenerate'),selected=Array.from(document.querySelectorAll('.batchrow')).filter(r=>r.querySelector('.batch-check').checked);
   if(!selected.length){alert('Selecione pelo menos um colaborador.');return;}
