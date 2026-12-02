@@ -28,6 +28,7 @@
 <p class="muted">Defina uma data padrão para os selecionados e personalize a data, o vale-alimentação, os dias e a premiação de cada pessoa.</p>
 <div class="grid"><div class="field"><label for="batchDefaultDate">Data padrão de desligamento</label><input id="batchDefaultDate" type="date"></div><div class="field" style="justify-content:end"><button class="btn secondary" id="batchApplyDate" type="button">Aplicar data aos selecionados</button></div></div>
 <div class="actions" style="justify-content:flex-start"><button class="btn secondary" id="batchSelectAll" type="button">Selecionar todos</button><button class="btn secondary" id="batchClearAll" type="button">Limpar seleção</button></div>
+<div class="actions" style="justify-content:flex-start"><button class="btn secondary" id="batchFilterSelected" type="button" aria-pressed="false">Filtrar selecionados</button></div>
 <div class="field batch-search"><label for="batchSearch">Pesquisar colaborador por nome ou matrícula</label><input id="batchSearch" type="search" placeholder="Digite um nome ou matrícula..." autocomplete="off"></div><p class="counter" id="batchCount"></p><div id="batchRows" class="batchrows"></div>
 <div class="info">Cada colaborador receberá um arquivo Word individual, reunidos em um único ZIP. Os dados são processados localmente neste navegador.</div>
 <div class="actions"><button class="btn" id="batchGenerate" type="button" disabled>Gerar checklists selecionados (ZIP)</button></div>
