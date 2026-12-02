@@ -1,6 +1,6 @@
 'use strict';
 const $=id=>document.getElementById(id), W='http://schemas.openxmlformats.org/wordprocessingml/2006/main';
-let employees=[],discount=false,alojamento='alojado',dias=0;
+let employees=[],discount=false,alojamento='alojado',dias=0,batchOnlySelected=false;
 const fmtMoney=n=>n.toLocaleString('pt-BR',{style:'currency',currency:'BRL'}),daily=()=>alojamento==='alojado'?61.72:33.52;
 const normalize=v=>String(v??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'');
 function showStatus(m,c=''){ $('status').className=c;$('status').textContent=m; }
@@ -71,16 +71,16 @@ function filterBatchRows(){
   let visible=0;
   rows.forEach(row=>{
     const text=normalize(row.querySelector('.batchname')?.innerText||'');
-    const match=!q||text.includes(q);
+    const isSelected=!!row.querySelector('.batch-check')?.checked;
+    const match=(!q||text.includes(q))&&(!batchOnlySelected||isSelected);
     row.style.display=match?'':'none';
     if(match)visible++;
   });
   const selected=rows.filter(row=>row.querySelector('.batch-check')?.checked).length;
-  $('batchCount').textContent=q
-    ? `Exibindo ${visible} de ${employees.length} colaborador(es). ${selected} selecionado(s) no lote.`
-    : `${employees.length} colaborador(es) na planilha. ${selected} selecionado(s). Desmarque quem não fará parte deste lote.`;
+  $('batchCount').textContent=`Exibindo ${visible} de ${employees.length} colaborador(es). ${selected} selecionado(s) no lote.`;
 }
 $('batchSearch').addEventListener('input',filterBatchRows);
+$('batchFilterSelected').addEventListener('click',()=>{batchOnlySelected=!batchOnlySelected;$('batchFilterSelected').setAttribute('aria-pressed',String(batchOnlySelected));$('batchFilterSelected').textContent=batchOnlySelected?'Mostrar todos':'Filtrar selecionados';$('batchFilterSelected').classList.toggle('active',batchOnlySelected);filterBatchRows();});
 $('batchApplyDate').addEventListener('click',()=>{const date=$('batchDefaultDate').value;if(!date){alert('Informe primeiro a data padrão.');return;}document.querySelectorAll('.batchrow .batch-check:checked').forEach(ch=>{ch.closest('.batchrow').querySelector('.batch-date').value=date;});});
 $('batchSelectAll').addEventListener('click',()=>{document.querySelectorAll('.batch-check').forEach(c=>c.checked=true);filterBatchRows();});
 $('batchClearAll').addEventListener('click',()=>{document.querySelectorAll('.batch-check').forEach(c=>c.checked=false);filterBatchRows();});
